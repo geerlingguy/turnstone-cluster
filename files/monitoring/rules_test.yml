@@ -62,6 +62,8 @@ tests:
         values: '110x8'
       - series: 'radiance_running{node="ai"}'
         values: '3x8'
+      - series: 'llamacpp:requests_processing{node="dell"}'
+        values: '2x8'
     promql_expr_test:
       - expr: gpu:power:watts
         eval_time: 2m
@@ -100,6 +102,8 @@ tests:
             value: 1
           - labels: 'llm:requests_running{node="ai"}'
             value: 3
+          - labels: 'llm:requests_running{node="dell"}'
+            value: 2
       - expr: llm:decode:tokens_per_second{node="ai"}
         eval_time: 2m
         exp_samples:
