@@ -51,20 +51,24 @@ groups:
         expr: >-
           sum by (node) (rate(vllm:generation_tokens_total[1m]))
           or max by (node) (radiance_decode_tps)
+          or sum by (node) (rate(llamacpp:tokens_predicted_total[1m]))
       - record: llm:prefill:tokens_per_second
         expr: >-
           sum by (node) (rate(vllm:prompt_tokens_total[1m]))
           or max by (node) (radiance_prefill_tps)
+          or sum by (node) (rate(llamacpp:prompt_tokens_total[1m]))
 
       # LLM requests.
       - record: llm:requests_running
         expr: >-
           sum by (node) (vllm:num_requests_running)
           or max by (node) (radiance_running)
+          or sum by (node) (llamacpp:requests_processing)
       - record: llm:requests_waiting
         expr: >-
           sum by (node) (vllm:num_requests_waiting)
           or max by (node) (radiance_waiting)
+          or sum by (node) (llamacpp:requests_deferred)
 
       # KV cache in use (0-100).
       - record: llm:kv_cache_used:percent

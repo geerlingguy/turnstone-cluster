@@ -5,7 +5,7 @@ llm_runtime: docker
 llm_install_docker: true
 llm_install_nvidia: true
 llm_headless: true
-# First starts download the model (GLM is 179 GiB).
+# First starts download the model (up to 343 GB for GLM-5.3).
 llm_health_timeout_minutes: 240
 
 # Which model to serve; see dell_models below.
@@ -14,7 +14,8 @@ dell_model: qwen3.8-27b-dell
 llm_model_name: "{{ dell_model }}"
 llm_max_concurrency: "{{ dell_models[dell_model].max_concurrency }}"
 # Stock vLLM 0.30.0 lacks the SM120 kernels GLM needs.
-llm_container_image: vllm/vllm-openai:nightly@sha256:8e6e3752946ff2dde451b313cbaec2ea8e7b52221b21bfbcf53fb68dd4f4c42e
+dell_vllm_image: vllm/vllm-openai:nightly@sha256:8e6e3752946ff2dde451b313cbaec2ea8e7b52221b21bfbcf53fb68dd4f4c42e
+llm_container_image: "{{ dell_models[dell_model].image | default(dell_vllm_image) }}"
 llm_container_env:
   HF_TOKEN: "{{ hf_token | default('', true) }}"
   # Without this, fragmentation runs GLM out of memory during startup.
@@ -27,7 +28,7 @@ llm_named_volumes:
   - "{{ dell_models[dell_model].volume }}"
 llm_container_command: >-
   {{ dell_models[dell_model].command
-     + ['--served-model-name', llm_model_name, '--host', '0.0.0.0', '--port', llm_container_port | string] }}
+     + [dell_models[dell_model].name_flag | default('--served-model-name'), llm_model_name, '--host', '0.0.0.0', '--port', llm_container_port | string] }}
 
 dell_models:
   # GLM-5.3-Flash (320B MoE, 18B active, NVFP4) across both GPUs (TP2), from:
@@ -98,3 +99,29 @@ dell_models:
       - qwen3_coder
       - --reasoning-parser
       - qwen3
+
+  # GLM-5.3 (744B MoE, 40B active) at Unsloth's UD-Q3_K_XL (343 GB) in
+  # llama.cpp; too big for VRAM, so the leftover MoE experts run from RAM.
+  glm-5.3:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    name_flag: --alias
+    max_concurrency: 2  # Matches --parallel.
+    volume: glm-5.3-cache
+    command:
+      - -hf
+      - unsloth/GLM-5.3-GGUF:UD-Q3_K_XL
+      # --fit (on by default) fills the GPUs and leaves the rest in RAM.
+      - --ctx-size
+      - "262144"
+      - --parallel
+      - "2"
+      - --kv-unified
+      # Unsloth's recommended sampling.
+      - --temp
+      - "1.0"
+      - --top-p
+      - "0.95"
+      - --min-p
+      - "0.01"
+      - --jinja
+      - --metrics
