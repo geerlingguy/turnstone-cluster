@@ -3,7 +3,8 @@ FROM turnstone:local
 
 USER root
 
-# Docker CLI (for Molecule) and gh, from their upstream apt repos.
+# Docker CLI (for Molecule) and gh from their upstream apt repos, plus
+# turnstone_node_apt_packages.
 RUN . /etc/os-release \
     && install -m 0755 -d /etc/apt/keyrings \
     && curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc \
@@ -12,6 +13,7 @@ RUN . /etc/os-release \
     && echo "deb [signed-by=/etc/apt/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
     && apt-get update \
     && apt-get install -y --no-install-recommends docker-ce-cli gh \
+       {{ turnstone_node_apt_packages | map('quote') | join(' ') }} \
     && rm -rf /var/lib/apt/lists/*
 
 RUN uv venv --python /usr/local/bin/python3 /opt/ansible \
