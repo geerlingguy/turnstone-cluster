@@ -105,17 +105,22 @@ dell_models:
   glm-5.3:
     image: ghcr.io/ggml-org/llama.cpp:server-cuda
     name_flag: --alias
-    max_concurrency: 2  # Matches --parallel.
+    max_concurrency: 1  # Matches --parallel.
     volume: glm-5.3-cache
     command:
       - -hf
       - unsloth/GLM-5.3-GGUF:UD-Q3_K_XL
       # --fit (on by default) fills the GPUs and leaves the rest in RAM.
+      # A smaller context leaves VRAM for more experts.
       - --ctx-size
-      - "262144"
+      - "131072"
       - --parallel
-      - "2"
-      - --kv-unified
+      - "1"
+      # Prompt batches copy the experts in RAM to the GPUs; copy less often.
+      - --batch-size
+      - "4096"
+      - --ubatch-size
+      - "4096"
       # Unsloth's recommended sampling.
       - --temp
       - "1.0"
