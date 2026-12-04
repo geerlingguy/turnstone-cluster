@@ -42,6 +42,8 @@ llm_supports_api_key: true
 llm_hf_venv: "{{ ansible_facts['user_dir'] }}/.local/share/hf-cli"
 llm_host_dirs: []
 llm_metrics_type: vllm  # vllm or radiance (for monitoring).
+llm_server_tasks: "llm-{{ llm_runtime }}"  # Task file in tasks/ that sets up the server.
+llm_remove_containers: []  # Other LLM containers to stop first.
 
 # LLM server in Docker (llm_runtime: docker).
 llm_install_docker: false  # DGX OS ships with Docker.
