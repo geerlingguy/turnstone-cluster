@@ -117,8 +117,9 @@ dell_models:
       - nvfp4
       - --attention-config.indexer_kv_dtype
       - fp8
+      # Native 1M context.
       - --max-model-len
-      - "262144"
+      - "1048576"
       - --max-num-seqs
       - "8"
       - --speculative-config
