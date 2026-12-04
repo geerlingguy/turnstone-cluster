@@ -9,7 +9,7 @@ llm_headless: true
 llm_health_timeout_minutes: 240
 
 # Which model to serve; see dell_models below.
-dell_model: glm-5.3-flash
+dell_model: qwen4-35b
 
 llm_model_name: "{{ dell_model }}"
 llm_server_tasks: "{{ dell_models[dell_model].tasks | default('llm-docker') }}"
@@ -105,6 +105,36 @@ dell_models:
       - qwen3_coder
       - --reasoning-parser
       - qwen3
+
+  # Qwen4-35B-A3B (FP8) with one copy per GPU (data parallel), per vLLM's
+  # recipe: https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B
+  # Each copy keeps its 20.5 GB N-gram table in system RAM.
+  qwen4-35b:
+    image: vllm/vllm-openai:qwen4
+    max_concurrency: 16  # --max-num-seqs per GPU x 2.
+    volume: qwen4-cache
+    command:
+      - Qwen/Qwen4-35B-A3B-FP8
+      - --trust-remote-code
+      - --data-parallel-size
+      - "2"
+      # Trained for an NVFP4 KV cache.
+      - --kv-cache-dtype
+      - nvfp4
+      - --attention-config.indexer_kv_dtype
+      - fp8
+      # Native 1M context.
+      - --max-model-len
+      - "1048576"
+      - --max-num-seqs
+      - "8"
+      - --speculative-config
+      - '{"method": "mtp", "num_speculative_tokens": 3, "index_share_for_mtp_iteration": true}'
+      - --enable-auto-tool-choice
+      - --tool-call-parser
+      - qwen4
+      - --reasoning-parser
+      - qwen4
 
   # GLM-5.3 (744B MoE, 40B active) at Unsloth's UD-Q3_K_XL (343 GB) in
   # llama.cpp; too big for VRAM, so the leftover MoE experts run from RAM.

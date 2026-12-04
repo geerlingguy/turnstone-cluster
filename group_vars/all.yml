@@ -23,6 +23,16 @@ turnstone_tools_pip_packages:
   - molecule
   - molecule-plugins[docker]
   - yamllint
+# Extra Debian packages for the node image. OpenSCAD renders without a GPU
+# through Mesa; PNG previews need a display, so run them under xvfb-run.
+turnstone_node_apt_packages:
+  - openscad
+  - xvfb
+  - xauth
+  - libgl1-mesa-dri
+  - libegl1
+  - libegl-mesa0
+  - libopengl0
 # Docker daemon (Docker-in-Docker) the nodes use for Molecule.
 turnstone_docker_image: docker:29-dind
 # geerlingbot token for gh and git; comments and PRs go through the GitHub MCP server.
