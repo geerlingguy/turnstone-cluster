@@ -55,7 +55,11 @@ The playbook (`main.yml`) has four plays:
 
   10. (Optional) Add integrations in the dashboard: the GitHub MCP server (see [PR workflow](#pr-workflow)), and tool policies under **Governance → Policies** (e.g. allow `web_*`).
 
-To upgrade Turnstone, change `turnstone_version` in `config.yml` (back up the database first with `docker exec turnstone-postgres-1 sh -c 'pg_dumpall -U "$POSTGRES_USER"' > turnstone-backup-$(date +%F).sql`) and run the playbook again.
+To upgrade Turnstone, change `turnstone_version` in `config.yml` and run the playbook again. Before checking out the new version, the playbook dumps the database to `~/turnstone-backups/` on the Turnstone node (`turnstone_backup_dir`). To restore a dump:
+
+```
+gunzip -c ~/turnstone-backups/BACKUP.sql.gz | sudo docker exec -i turnstone-postgres-1 psql -U turnstone postgres
+```
 
 ## PR workflow
 
