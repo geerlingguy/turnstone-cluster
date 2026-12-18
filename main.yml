@@ -131,6 +131,37 @@
       loop_control:
         label: "{{ item.name }}"
 
+    - name: Check whether the Turnstone version is changing.
+      ansible.builtin.git:
+        repo: https://github.com/turnstonelabs/turnstone.git
+        dest: "{{ turnstone_install_dir }}"
+        version: "{{ turnstone_version }}"
+      check_mode: true
+      register: turnstone_git_check
+      environment:
+        GIT_LFS_SKIP_SMUDGE: "1"
+
+    - name: Ensure the Turnstone backup directory exists.
+      ansible.builtin.file:
+        path: "{{ turnstone_backup_dir }}"
+        state: directory
+        mode: "0700"
+
+    # Skipped on first install (nothing checked out yet).
+    - name: Back up the Turnstone database before upgrading.
+      ansible.builtin.shell: |
+        set -eo pipefail
+        f={{ turnstone_backup_dir | quote }}/turnstone-backup-$(date +%Y-%m-%d-%H%M%S).sql.gz
+        docker compose exec -T postgres sh -c 'pg_dumpall -U "$POSTGRES_USER"' | gzip > "$f.tmp"
+        mv "$f.tmp" "$f"
+        chown {{ ansible_facts['user_id'] }}: "$f"
+      args:
+        chdir: "{{ turnstone_install_dir }}"
+        executable: /bin/bash
+      when: turnstone_git_check.before is not none and turnstone_git_check.before != turnstone_git_check.after
+      changed_when: true
+      become: true
+
     - name: Check out Turnstone.
       ansible.builtin.git:
         repo: https://github.com/turnstonelabs/turnstone.git

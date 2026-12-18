@@ -6,6 +6,8 @@
 turnstone_version: v1.9.1
 turnstone_install_dir: "{{ ansible_facts['user_dir'] }}/turnstone"
 turnstone_workspace_dir: "{{ ansible_facts['user_dir'] }}/turnstone-workspace"
+# Database dumps taken automatically before a turnstone_version change.
+turnstone_backup_dir: "{{ ansible_facts['user_dir'] }}/turnstone-backups"
 turnstone_https_port: 443
 turnstone_node_count: 1
 # Repos cloned into the workspace and pulled every 6 hours; sparse_paths limits
