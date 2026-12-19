@@ -1,0 +1,101 @@
+---
+# DeepSeek V4.1 Flash (Diffbot's EXL3 3-bit pack) on 2x RTX PRO 6000, following
+# https://github.com/theogravity/deepseek-flash-v4.1-dual-rtx-6000/blob/main/docs/INSTALL.md
+- name: Check that an API key is set.
+  ansible.builtin.assert:
+    that: llm_api_key | length > 0
+    fail_msg: Set llm_api_key in config.yml; the recipe's compose file needs one.
+
+- name: Set up Docker and the GPU driver.
+  ansible.builtin.include_tasks: tasks/docker-setup.yml
+
+- name: Ensure download and build dependencies are installed.
+  ansible.builtin.apt:
+    name:
+      - git
+      - python3-venv
+    state: present
+  become: true
+
+- name: Ensure the Hugging Face CLI is installed.
+  ansible.builtin.pip:
+    name: huggingface_hub
+    virtualenv: "{{ llm_hf_venv }}"
+    virtualenv_command: python3 -m venv
+    state: present
+
+# The marker is written last, so an interrupted download resumes on the next run.
+- name: Download the model and its recipe (322 GiB; this can take a long time).
+  ansible.builtin.shell:
+    cmd: >-
+      {{ llm_hf_venv }}/bin/hf download {{ dsv41_hf_repo }} --local-dir {{ dsv41_model_dir }}
+      && touch {{ dsv41_model_dir }}/.download-complete
+    creates: "{{ dsv41_model_dir }}/.download-complete"
+  environment:
+    HF_TOKEN: "{{ hf_token | default('', true) }}"
+  async: 28800
+  poll: 30
+
+- name: Check out the serving recipe.
+  ansible.builtin.git:
+    repo: "{{ dsv41_recipe_repo }}"
+    dest: "{{ dsv41_recipe_dir }}"
+    version: "{{ dsv41_recipe_version }}"
+
+- name: Check which recipe images are built.
+  ansible.builtin.command: docker image inspect {{ item }}
+  loop:
+    - "{{ dsv41_image }}"
+    - "{{ dsv41_image }}-lmcache"
+  register: dsv41_images
+  changed_when: false
+  failed_when: false
+  become: true
+
+# The recipe's scripts must run from a directory other than the download.
+- name: Build the recipe image (about 10 minutes).
+  ansible.builtin.command:
+    cmd: bash {{ dsv41_model_dir }}/recipe/docker/build.sh
+    chdir: "{{ ansible_facts['user_dir'] }}"
+  environment:
+    BUILD_MEM: 24g
+    BUILD_CPUS: "12"
+    MAX_JOBS: "6"
+  changed_when: true
+  when: dsv41_images.results[0].rc != 0
+  become: true
+
+# The CPU runtime is compiled for this node's CPU.
+- name: Build the kernels and the CPU runtime.
+  ansible.builtin.shell:
+    cmd: |
+      set -e
+      MAX_JOBS=6 bash {{ dsv41_model_dir }}/recipe/kernels/build.sh
+      bash {{ dsv41_model_dir }}/recipe/cpuexp/build.sh
+    chdir: "{{ ansible_facts['user_dir'] }}"
+    creates: "{{ dsv41_model_dir }}/recipe/cpuexp/build/libcpuexp_rt.so"
+  become: true
+
+- name: Build the LMCache image.
+  ansible.builtin.command:
+    cmd: env -u SHELLOPTS bash patches/lmcache/build_image.sh
+    chdir: "{{ dsv41_recipe_dir }}"
+  changed_when: true
+  when: dsv41_images.results[1].rc != 0
+  become: true
+
+- name: Configure the LLM container.
+  ansible.builtin.copy:
+    dest: "{{ dsv41_recipe_dir }}/compose/.env"
+    content: |
+      API_KEY={{ llm_api_key }}
+      MODEL_DIR={{ dsv41_model_dir }}
+      CACHE_DIR={{ dsv41_cache_dir }}
+    mode: "0600"
+  no_log: true
+
+- name: Start the LLM container.
+  community.docker.docker_compose_v2:
+    project_src: "{{ dsv41_recipe_dir }}/compose"
+    state: present
+  become: true

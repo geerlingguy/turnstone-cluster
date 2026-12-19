@@ -1,0 +1,40 @@
+---
+# Docker and GPU driver setup shared by the Docker-based LLM runtimes.
+- name: Ensure Docker is installed.
+  ansible.builtin.apt:
+    name:
+      - docker.io
+      - docker-compose-v2
+      - docker-buildx
+    state: present
+  become: true
+  when: llm_install_docker | bool
+
+- name: Ensure Docker is running and enabled at boot.
+  ansible.builtin.systemd_service:
+    name: docker
+    state: started
+    enabled: true
+  become: true
+  when: llm_install_docker | bool
+
+- name: Add the user to the docker and GPU groups.
+  ansible.builtin.user:
+    name: "{{ ansible_user_id }}"
+    groups: "{{ ['docker'] + (['render', 'video'] if llm_gpu_vendor == 'amd' else []) }}"
+    append: true
+  become: true
+  when: llm_install_docker | bool
+
+- name: Set up the NVIDIA driver and container toolkit.
+  ansible.builtin.include_tasks: tasks/nvidia.yml
+  when: llm_gpu_vendor == 'nvidia' and llm_install_nvidia | bool
+
+- name: Remove other LLM containers (frees the GPUs).
+  ansible.builtin.shell: |
+    docker container inspect {{ item | quote }} > /dev/null 2>&1 || exit 0
+    docker stop -t 240 {{ item | quote }} && docker rm {{ item | quote }} && echo removed
+  register: llm_remove_container
+  changed_when: "'removed' in llm_remove_container.stdout"
+  loop: "{{ llm_remove_containers }}"
+  become: true

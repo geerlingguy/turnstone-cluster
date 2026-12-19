@@ -57,7 +57,7 @@
       when: llm_hf_repo is defined
 
     - name: Set up the LLM server for this node.
-      ansible.builtin.include_tasks: "tasks/llm-{{ llm_runtime }}.yml"
+      ansible.builtin.include_tasks: "tasks/{{ llm_server_tasks }}.yml"
 
     - name: Wait for the LLM server to be healthy (first start can take 30+ min).
       ansible.builtin.uri:

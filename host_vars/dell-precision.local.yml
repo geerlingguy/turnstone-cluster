@@ -12,6 +12,12 @@ llm_health_timeout_minutes: 240
 dell_model: qwen4-35b
 
 llm_model_name: "{{ dell_model }}"
+llm_server_tasks: "{{ dell_models[dell_model].tasks | default('llm-docker') }}"
+llm_port: "{{ dell_models[dell_model].port | default(8000) }}"
+# The DeepSeek recipe's container uses host networking.
+firewall_extra_tcp_ports: "{{ [llm_port | int] if llm_server_tasks == 'llm-dsv41' else [] }}"
+# Only one model fits on the GPUs at a time.
+llm_remove_containers: "{{ ['dsv41-flash-exl3'] if llm_server_tasks == 'llm-docker' else [llm_container_name] }}"
 llm_max_concurrency: "{{ dell_models[dell_model].max_concurrency }}"
 # Stock vLLM 0.30.0 lacks the SM120 kernels GLM needs.
 dell_vllm_image: vllm/vllm-openai:nightly@sha256:8e6e3752946ff2dde451b313cbaec2ea8e7b52221b21bfbcf53fb68dd4f4c42e
@@ -160,3 +166,18 @@ dell_models:
       - "0.01"
       - --jinja
       - --metrics
+
+  # DeepSeek V4.1 Flash (552B MoE, 16B active) as Diffbot's EXL3 3-bit pack,
+  # built and served by tasks/llm-dsv41.yml. Needs llm_api_key.
+  deepseek-v4.1-flash:
+    tasks: llm-dsv41
+    port: 8001  # Fixed in the recipe's compose file.
+    max_concurrency: 6  # Matches --max-num-seqs in the recipe's compose file.
+
+dsv41_hf_repo: diffbot/DeepSeek-V4.1-Flash-EXL3-3bpw-2x-RTX-PRO-6000
+dsv41_recipe_repo: https://github.com/theogravity/deepseek-flash-v4.1-dual-rtx-6000
+dsv41_recipe_version: f020f98034679d9ec2d132e55603ba6a35a51a5a
+dsv41_recipe_dir: "{{ ansible_facts['user_dir'] }}/dsv41-flash-recipe"
+dsv41_model_dir: "{{ llm_model_dir }}/dsv41-flash-exl3"
+dsv41_cache_dir: "{{ ansible_facts['user_dir'] }}/.cache/dsv41-flash-exl3"
+dsv41_image: dsv41-flash-1017-exl3-3bpw-sm120

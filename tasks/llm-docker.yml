@@ -1,34 +1,7 @@
 ---
 # LLM server in Docker (vLLM on NVIDIA, Radiance on AMD).
-- name: Ensure Docker is installed.
-  ansible.builtin.apt:
-    name:
-      - docker.io
-      - docker-compose-v2
-      - docker-buildx
-    state: present
-  become: true
-  when: llm_install_docker | bool
-
-- name: Ensure Docker is running and enabled at boot.
-  ansible.builtin.systemd_service:
-    name: docker
-    state: started
-    enabled: true
-  become: true
-  when: llm_install_docker | bool
-
-- name: Add the user to the docker and GPU groups.
-  ansible.builtin.user:
-    name: "{{ ansible_user_id }}"
-    groups: "{{ ['docker'] + (['render', 'video'] if llm_gpu_vendor == 'amd' else []) }}"
-    append: true
-  become: true
-  when: llm_install_docker | bool
-
-- name: Set up the NVIDIA driver and container toolkit.
-  ansible.builtin.include_tasks: tasks/nvidia.yml
-  when: llm_gpu_vendor == 'nvidia' and llm_install_nvidia | bool
+- name: Set up Docker and the GPU driver.
+  ansible.builtin.include_tasks: tasks/docker-setup.yml
 
 # Containers don't have the host's group names, so pass GIDs instead.
 - name: Look up GPU group IDs.
